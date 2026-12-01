@@ -220,9 +220,10 @@ describe 'credhub job' do
             ['trust_store', 'TRUST_STORE_PASSWORD', 'auth_server_ca0_0', ca],
             ['trust_store', 'TRUST_STORE_PASSWORD', 'database_verify_ca1', another_ca]
           ]
+          keytool = File.join(java_home, 'bin', 'keytool')
           entries.each do |store, password, alias_name, expected_cert|
             path = File.join(@config, "#{store}.jks")
-            exported = execute('keytool', '-exportcert', '-rfc', '-keystore', path,
+            exported = execute(keytool, '-exportcert', '-rfc', '-keystore', path,
                                '-storepass', passwords.fetch(password), '-alias', alias_name)
             expect(OpenSSL::X509::Certificate.new(exported).to_der).to eq(expected_cert.to_der)
             expect_private_file(path)
