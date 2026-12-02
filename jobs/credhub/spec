@@ -202,7 +202,7 @@ properties:
     description: "Requires only TLS connections to targeted database server"
     default: true
   credhub.data_storage.hostname_verification.enabled:
-    description: "Enables hostname verification for TLS connections to targeted database server. This property is only respected when targeting a MariaDB database. Hostname verification cannot be disabled for TLS connections to postgres databases."
+    description: "Enables hostname verification for TLS connections to targeted database server. Disabling it skips only the hostname check; the server certificate is still verified against the configured CA."
     default: true
   credhub.data_storage.tls_ca:
     description: "CA trusted for making TLS connections to targeted database server"

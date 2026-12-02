@@ -156,7 +156,8 @@ describe 'credhub job' do
             'jdbc:postgresql://some-postgres-host:5432/some-database' \
             '?autoReconnect=true' \
             '&ssl=true' \
-            '&sslmode=require'
+            '&sslmode=verify-full' \
+            '&sslrootcert=/var/vcap/jobs/credhub/config/database_ca.pem'
 
           expect(rendered_template['spring']['datasource']).to eq(
             'username' => 'some-username',
@@ -179,7 +180,8 @@ describe 'credhub job' do
             'jdbc:postgresql://special-postgres-host:7777/some-database' \
             '?autoReconnect=true' \
             '&ssl=true' \
-            '&sslmode=require'
+            '&sslmode=verify-full' \
+            '&sslrootcert=/var/vcap/jobs/credhub/config/database_ca.pem'
 
           expect(rendered_template['spring']['datasource']).to eq(
             'username' => 'some-username',
@@ -202,7 +204,8 @@ describe 'credhub job' do
             'jdbc:postgresql://special-postgres-host:7777/some-database' \
             '?autoReconnect=true' \
             '&ssl=true' \
-            '&sslmode=require'
+            '&sslmode=verify-full' \
+            '&sslrootcert=/var/vcap/jobs/credhub/config/database_ca.pem'
 
           expect(rendered_template['spring']['datasource']).to eq(
             'username' => 'some-username',
@@ -213,6 +216,24 @@ describe 'credhub job' do
                                                                              'classpath:/db/migration/common',
                                                                              'classpath:/db/migration/postgres'
                                                                            ])
+        end
+      end
+
+      context 'when hostname verification is disabled' do
+        it 'verifies the server certificate against the CA without checking the hostname' do
+          manifest = default_postgres_manifest.tap do |m|
+            m['credhub']['data_storage']['hostname_verification'] = { 'enabled' => false }
+          end
+          rendered_template = YAML.safe_load(template.render(manifest, consumes: [postgres_link]))
+
+          expected_connection_url =
+            'jdbc:postgresql://some-postgres-host:5432/some-database' \
+            '?autoReconnect=true' \
+            '&ssl=true' \
+            '&sslmode=verify-ca' \
+            '&sslrootcert=/var/vcap/jobs/credhub/config/database_ca.pem'
+
+          expect(rendered_template['spring']['datasource']['url']).to eq(expected_connection_url)
         end
       end
 

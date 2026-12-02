@@ -75,9 +75,11 @@
     }
 
     if p('credhub.data_storage.require_tls')
+      sslmode = p('credhub.data_storage.hostname_verification.enabled') ? 'verify-full' : 'verify-ca'
       properties['spring']['datasource']['url'] <<
       '&ssl=true' +
-      '&sslmode=require'
+      "&sslmode=#{sslmode}" +
+      '&sslrootcert=/var/vcap/jobs/credhub/config/database_ca.pem'
     end
   else
     raise "data_storage.type must be 'in-memory', 'mysql', or 'postgres'"
