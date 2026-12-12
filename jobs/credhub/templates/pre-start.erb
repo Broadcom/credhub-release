@@ -38,8 +38,19 @@ fail_unless_credhub_port_is_open
 
 export JAVA_HOME=/var/vcap/packages/openjdk_25.0/jre
 
-chown -R vcap /var/vcap/jobs/credhub/config
-chmod -R g-rwx,o-rwx /var/vcap/jobs/credhub/config/*
+config_dir=/var/vcap/jobs/credhub/config
+
+# Keep every directory under config/ root-owned (root:vcap 0750), matching the rest of the job
+# directory, so its contents stay fixed while the root-run steps below work on them. Take the
+# top-level directory first: its parent is root-owned, so nothing beneath it can be replaced.
+chown root:vcap "${config_dir}"
+chmod 750 "${config_dir}"
+# -R does not follow symlinks; -h changes a symlink itself rather than its target.
+chown -R -h root:vcap "${config_dir}"
+# Directories 0750 so vcap can traverse them; files stay 0600 throughout initialization, so a
+# failed pre-start does not leave rendered files group-readable. find does not follow symlinks.
+find "${config_dir}" -type d -exec chmod 750 {} +
+find "${config_dir}" -type f -exec chmod 600 {} +
 
 mkdir -p /var/vcap/jobs/credhub/tmp
 
@@ -48,5 +59,9 @@ mkdir -p /var/vcap/jobs/credhub/tmp
 <% if using_hsm %>
 /var/vcap/jobs/credhub/bin/configure_hsm.sh
 <% end %>
+
+# CredHub runs as vcap and reads these files. Runs last so files written above, including the
+# lunacm-rewritten encryption.conf, are covered. -type f skips symlinks.
+find "${config_dir}" -type f -exec chown vcap {} + -exec chmod 600 {} +
 
 printf 'pre-start finished!\n\n\n'
