@@ -32,4 +32,4 @@ jobs:
       - name: Run initialization specs as root
         run: |
           cd spec
-          sudo -E env "PATH=$PATH" bundle exec rspec credhub/init_key_stores_spec.rb
+          sudo -E env "PATH=$PATH" bundle exec rspec credhub/init_key_stores_spec.rb credhub/pre_start_spec.rb
