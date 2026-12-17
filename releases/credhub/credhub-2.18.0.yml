@@ -1,0 +1,33 @@
+name: credhub
+version: 2.18.0
+commit_hash: 7e0c8767
+uncommitted_changes: false
+jobs:
+- name: bbr-credhubdb
+  version: 5a1c6f775d782dfd9b0adb3219f1106b9cddb3c562893d14cb7e9019417e1165
+  fingerprint: 5a1c6f775d782dfd9b0adb3219f1106b9cddb3c562893d14cb7e9019417e1165
+  sha1: sha256:29379545e6c91a2405690bb7bce848ac5814509598f76ee94ef0993719a536d4
+  packages: []
+- name: credhub
+  version: de390f54ee4c5520340a10cebe5a0845ecc6e7504130231fd5e751e85046fd51
+  fingerprint: de390f54ee4c5520340a10cebe5a0845ecc6e7504130231fd5e751e85046fd51
+  sha1: sha256:b3be581ad52b198a439ad7a59970e76cc87e65c484392fcc0bbae3eb207166eb
+  packages:
+  - openjdk_25.0
+  - credhub
+packages:
+- name: credhub
+  version: 92a149e0d898a3431b1de738dd96e21f2839271e606ff5e3796eeccdef660cbf
+  fingerprint: 92a149e0d898a3431b1de738dd96e21f2839271e606ff5e3796eeccdef660cbf
+  sha1: sha256:1ec5a3dd7436a8114edccc05bf959a31395e1cb5663483745b4b1db256b0f2d5
+  dependencies:
+  - openjdk_25.0
+- name: openjdk_25.0
+  version: 9de539be066b39c48660eb04260f50ce7d00113eebf24a95efcdce0ffed4f38e
+  fingerprint: 9de539be066b39c48660eb04260f50ce7d00113eebf24a95efcdce0ffed4f38e
+  sha1: sha256:42216c0d77a8f5d0ff5ed5f910108f9668fa584cde0b9828c3e7b606dff650e0
+  dependencies: []
+license:
+  version: f4d82bb8760d871939aecd291741071acbf8a532615cf3dab0d86bb6037f359c
+  fingerprint: f4d82bb8760d871939aecd291741071acbf8a532615cf3dab0d86bb6037f359c
+  sha1: sha256:b9f8487bea5994d2dcc956653a9812c5e4f5f11fc417751e6423fdb4a311462a
