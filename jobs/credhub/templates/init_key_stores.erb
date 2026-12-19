@@ -7,20 +7,13 @@ umask 077
 
 export JAVA_HOME=/var/vcap/packages/openjdk_25.0/jre
 declare -r tmp_dir=/var/vcap/jobs/credhub/tmp
-: > "${tmp_dir}/var-store"
 
-function generate_password() {
-  # Do not end this pipeline with `head`: it closes the pipe as soon as it has
-  # read enough bytes, which kills `tr` with SIGPIPE. Combined with the
-  # `pipefail` above that aborts this script with exit code 141. Truncate in
-  # the shell instead so nothing in the pipeline can be signalled.
-  #
-  # `LC_ALL=C` is required: stemcells default to a UTF-8 locale, where `tr`
-  # rejects the invalid multibyte sequences in /dev/urandom with
-  # `tr: Illegal byte sequence`.
-  local characters
-  characters="$(head --bytes=10000 /dev/urandom | LC_ALL=C tr -dc A-Za-z0-9)"
-  printf '%s' "${characters:0:32}"
+# The truststores hold only public certificates. With no MAC and no encryption, Java and keytool
+# read them without a password, so no password reaches an env var or a command line.
+function import_trusted_cert() {
+  "${JAVA_HOME}/bin/keytool" \
+    -J-Dkeystore.pkcs12.certProtectionAlgorithm=NONE -J-Dkeystore.pkcs12.macAlgorithm=NONE \
+    -importcert -noprompt -storetype PKCS12 "$@" < /dev/null
 }
 
 # TLS
@@ -29,10 +22,8 @@ PRIVATE_KEY_FILE=/var/vcap/jobs/credhub/config/priv.key
 
 # MTLS
 MTLS_CA_CERT_FILE=/var/vcap/jobs/credhub/config/mtls_ca_cert.crt
-MTLS_TRUST_STORE_PASSWORD="$(generate_password)"
 MTLS_TRUST_STORE_PATH=/var/vcap/jobs/credhub/config/mtls_trust_store.jks
 MTLS_CA_ALIAS=mtls_ca
-echo "export MTLS_TRUST_STORE_PASSWORD=${MTLS_TRUST_STORE_PASSWORD}" >> "${tmp_dir}/var-store"
 
 # DB
 DATABASE_TLS_CA_FILE=/var/vcap/jobs/credhub/config/database_ca.pem
@@ -44,8 +35,6 @@ AUTH_SERVER_CA_ALIAS_BASE=auth_server_ca
 
 #Trust store for DB and UAA connections
 TRUST_STORE_PATH=/var/vcap/jobs/credhub/config/trust_store.jks
-TRUST_STORE_PASSWORD="$(generate_password)"
-echo "export TRUST_STORE_PASSWORD=${TRUST_STORE_PASSWORD}" >> "${tmp_dir}/var-store"
 
 rm -f /var/vcap/jobs/credhub/config/*.jks
 
@@ -79,9 +68,8 @@ if [ $(cat $DATABASE_TLS_CA_FILE | wc -c) -ge 2 ]; then
   for f in /var/vcap/jobs/credhub/config/db-tls-ca*.pem; do
     if [ $(cat $f | wc -c) -gt 2 ]; then
       ALIAS="$DATABASE_VERIFY_CA_ALIAS$COUNTER"
-      ${JAVA_HOME}/bin/keytool -import -noprompt \
+      import_trusted_cert \
       -keystore ${TRUST_STORE_PATH} \
-      -storepass ${TRUST_STORE_PASSWORD} \
       -alias ${ALIAS} \
       -file $f
       let COUNTER=COUNTER+1
@@ -100,9 +88,8 @@ cat > ${MTLS_CA_CERT_FILE} <<EOL
 EOL
 
 <%=
-"${JAVA_HOME}/bin/keytool -import -noprompt -trustcacerts \
+"import_trusted_cert -trustcacerts \
   -keystore ${MTLS_TRUST_STORE_PATH} \
-  -storepass ${MTLS_TRUST_STORE_PASSWORD} \
   -alias ${MTLS_CA_ALIAS}-#{index}-#{sub_cert_index} \
   -file ${MTLS_CA_CERT_FILE}"
 %>
@@ -133,9 +120,8 @@ cat > ${AUTH_SERVER_CA_CERT_FILE} <<EOL
 EOL
 
   <%=
-"${JAVA_HOME}/bin/keytool -import -noprompt -trustcacerts \
+"import_trusted_cert -trustcacerts \
   -keystore ${TRUST_STORE_PATH} \
-  -storepass ${TRUST_STORE_PASSWORD} \
   -alias ${AUTH_SERVER_CA_ALIAS_BASE}#{index}_#{sub_cert_index} \
   -file ${AUTH_SERVER_CA_CERT_FILE}"
   %>
@@ -155,9 +141,6 @@ rm -f /var/vcap/jobs/credhub/config/db-tls-ca*.pem
 # restrict file permissions
 chown vcap "${CERT_FILE}" "${PRIVATE_KEY_FILE}"
 chmod 600 "${CERT_FILE}" "${PRIVATE_KEY_FILE}"
-# The BPM launcher sources these passwords as vcap before initializing logging.
-chown vcap "${tmp_dir}/var-store"
-chmod 600 "${tmp_dir}/var-store"
 for trust_store in /var/vcap/jobs/credhub/config/*.jks; do
   [ -f "${trust_store}" ] || continue
   chown vcap "${trust_store}"

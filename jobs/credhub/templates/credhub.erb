@@ -2,12 +2,9 @@
 
 set -euo pipefail
 
-declare -r tmp_dir='/var/vcap/jobs/credhub/tmp'
 declare -r application_config_dir='/var/vcap/jobs/credhub/config/application'
 declare -r application_configs="$(ls -d $application_config_dir/* | paste -sd ',' -)"
 cd /var/vcap/packages/credhub
-
-source $tmp_dir/var-store
 
 LOG_DIR=/var/vcap/sys/log/credhub
 source /var/vcap/jobs/credhub/bin/utils.sh
@@ -28,7 +25,7 @@ JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS} -Dlog4j2.formatMsgNoLookups=true"
 
 <%=
 if p('credhub.data_storage.require_tls') || p('credhub.authentication.uaa.enabled')
-  'JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS} -Djavax.net.ssl.trustStorePassword=${TRUST_STORE_PASSWORD} -Djavax.net.ssl.trustStore=/var/vcap/jobs/credhub/config/trust_store.jks"'
+  'JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS} -Djavax.net.ssl.trustStore=/var/vcap/jobs/credhub/config/trust_store.jks"'
 end
 %>
 

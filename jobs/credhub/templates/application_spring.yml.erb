@@ -40,7 +40,6 @@
       '&useSSL=true' +
         '&requireSSL=true' +
         '&verifyServerCertificate=true&enabledSslProtocolSuites=TLSv1,TLSv1.1,TLSv1.2' +
-        '&trustCertificateKeyStorePassword=${TRUST_STORE_PASSWORD}' +
         '&trustCertificateKeyStoreUrl=/var/vcap/jobs/credhub/config/trust_store.jks'
 
       if !p('credhub.data_storage.hostname_verification.enabled')
