@@ -118,7 +118,7 @@ describe 'credhub job' do
 
         expect(rendered_template['server']['ssl']['client_auth']).to eq('want')
         expect(rendered_template['server']['ssl']['trust_store']).to eq('/var/vcap/jobs/credhub/config/mtls_trust_store.jks')
-        expect(rendered_template['server']['ssl']['trust_store_password']).to eq('${MTLS_TRUST_STORE_PASSWORD}')
+        expect(rendered_template['server']['ssl']).not_to have_key('trust_store_password')
         expect(rendered_template['server']['ssl']['trust_store_type']).to eq('JKS')
       end
     end

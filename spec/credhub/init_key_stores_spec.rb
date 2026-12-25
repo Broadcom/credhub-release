@@ -38,24 +38,18 @@ describe 'credhub job' do
         }
       end
 
-      describe 'generate_password' do
-        # Runs the rendered function for real: it must survive `set -euo pipefail`
-        # under a UTF-8 locale, where `tr` would otherwise reject the invalid
-        # multibyte sequences coming out of /dev/urandom.
-        it 'prints a 32 character alphanumeric password without erroring' do
-          script = template.render(manifest)
-          function = script[/^function generate_password\(\) \{.*?^\}$/m]
-          expect(function).not_to be_nil
+      it 'gives keytool no store password' do
+        pem = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----"
+        manifest['credhub']['authentication']['uaa']['ca_certs'] = [pem]
+        manifest['credhub']['authentication']['mutual_tls']['trusted_cas'] = [pem]
+        script = template.render(manifest)
+        expect(script.scan('import_trusted_cert -trustcacerts').length).to eq(2)
+        expect(script).not_to match(/storepass|PASSWORD|var-store/)
+      end
 
-          stdout, stderr, status = Open3.capture3(
-            { 'LC_ALL' => 'C.UTF-8' },
-            'bash', '-c', "set -euo pipefail\n#{function}\ngenerate_password"
-          )
-
-          expect(stderr).to be_empty
-          expect(status.exitstatus).to eq(0)
-          expect(stdout).to match(/\A[A-Za-z0-9]{32}\z/)
-        end
+      it 'is valid bash' do
+        _stdout, stderr, status = Open3.capture3('bash', '-n', stdin_data: template.render(manifest))
+        expect(status.success?).to be(true), stderr
       end
     end
 
@@ -178,10 +172,6 @@ describe 'credhub job' do
         expect(File.exist?(File.join(@tmp, 'credhub-key.pk8.pem'))).to be(false)
       end
 
-      def passwords
-        File.read(File.join(@tmp, 'var-store')).scan(/^export (\w+)=(\w+)$/).to_h
-      end
-
       def expect_private_file(path)
         expect(File.stat(path).mode & 0o777).to eq(0o600)
         expect(File.stat(path).uid).to eq(runtime_uid)
@@ -189,8 +179,6 @@ describe 'credhub job' do
 
       it 'normalizes the key and retains its certificate chain without any truststores' do
         File.write(File.join(@config, 'cacerts.jks'), 'old identity keystore')
-        File.write(File.join(@tmp, 'var-store'), "export KEY_STORE_PASSWORD=old\n")
-        File.chmod(0o644, File.join(@tmp, 'var-store'))
 
         initialize_key_stores
 
@@ -199,8 +187,8 @@ describe 'credhub job' do
         expect(OpenSSL::PKey.read(pem).public_to_der).to eq(key.public_to_der)
         expect(File.read(File.join(@config, 'cert.crt')).strip).to eq(chain.strip)
         expect(Dir.glob(File.join(@config, '*.jks'))).to be_empty
-        expect(passwords.keys).to contain_exactly('MTLS_TRUST_STORE_PASSWORD', 'TRUST_STORE_PASSWORD')
-        [File.join(@config, 'cert.crt'), File.join(@config, 'priv.key'), File.join(@tmp, 'var-store')].each do |path|
+        expect(File.exist?(File.join(@tmp, 'var-store'))).to be(false)
+        [File.join(@config, 'cert.crt'), File.join(@config, 'priv.key')].each do |path|
           expect_private_file(path)
         end
       end
@@ -214,32 +202,66 @@ describe 'credhub job' do
         2.times do
           initialize_key_stores
           entries = [
-            ['mtls_trust_store', 'MTLS_TRUST_STORE_PASSWORD', 'mtls_ca-0-0', ca],
-            ['mtls_trust_store', 'MTLS_TRUST_STORE_PASSWORD', 'mtls_ca-0-1', another_ca],
-            ['mtls_trust_store', 'MTLS_TRUST_STORE_PASSWORD', 'mtls_ca-1-0', leaf],
-            ['trust_store', 'TRUST_STORE_PASSWORD', 'auth_server_ca0_0', ca],
-            ['trust_store', 'TRUST_STORE_PASSWORD', 'database_verify_ca1', another_ca]
+            ['mtls_trust_store', 'mtls_ca-0-0', ca],
+            ['mtls_trust_store', 'mtls_ca-0-1', another_ca],
+            ['mtls_trust_store', 'mtls_ca-1-0', leaf],
+            ['trust_store', 'auth_server_ca0_0', ca],
+            ['trust_store', 'database_verify_ca1', another_ca]
           ]
           keytool = File.join(java_home, 'bin', 'keytool')
-          entries.each do |store, password, alias_name, expected_cert|
+          entries.each do |store, alias_name, expected_cert|
             path = File.join(@config, "#{store}.jks")
-            exported = execute(keytool, '-exportcert', '-rfc', '-keystore', path,
-                               '-storepass', passwords.fetch(password), '-alias', alias_name)
+            # No -storepass: the runtime readers load these stores without a password.
+            exported = execute(keytool, '-exportcert', '-rfc', '-keystore', path, '-alias', alias_name,
+                               stdin_data: '')
             expect(OpenSSL::X509::Certificate.new(exported).to_der).to eq(expected_cert.to_der)
             expect_private_file(path)
           end
         end
       end
 
-      it 'lets the unprivileged launcher source passwords and read its private key', :privileged do
+      it 'builds truststores that each CredHub reader loads without the password' do
+        manifest['credhub']['authentication']['mutual_tls']['trusted_cas'] = [ca.to_pem]
+        manifest['credhub']['authentication']['uaa'] = { 'enabled' => true, 'ca_certs' => [ca.to_pem] }
+        initialize_key_stores
+        check = File.join(@directory, 'TrustStoreCheck.java')
+        # The readers: the JVM default (no password), Spring Boot server.ssl (JKS type, no password),
+        # and CredHub's UAA client (default type, empty password).
+        File.write(check, <<~JAVA)
+          import java.io.FileInputStream;
+          import java.security.KeyStore;
+          import javax.net.ssl.TrustManagerFactory;
+          import javax.net.ssl.X509TrustManager;
+          public class TrustStoreCheck {
+            static int size(String type, String path, char[] password) throws Exception {
+              KeyStore store = KeyStore.getInstance(type);
+              try (FileInputStream in = new FileInputStream(path)) { store.load(in, password); }
+              return store.size();
+            }
+            public static void main(String[] args) throws Exception {
+              TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+              factory.init((KeyStore) null);
+              int jvm = ((X509TrustManager) factory.getTrustManagers()[0]).getAcceptedIssuers().length;
+              System.out.println(jvm + " " + size("JKS", args[0], null) + " " + size(KeyStore.getDefaultType(), args[1], new char[0]));
+            }
+          }
+        JAVA
+        trust_store = File.join(@config, 'trust_store.jks')
+        output = execute(File.join(java_home, 'bin', 'java'), "-Djavax.net.ssl.trustStore=#{trust_store}",
+                         check, File.join(@config, 'mtls_trust_store.jks'), trust_store)
+        expect(output.split.map(&:to_i)).to eq([1, 1, 1])
+      end
+
+      it 'lets the unprivileged launcher read its private key and truststore', :privileged do
         skip 'Run as root to exercise the pre-start to runtime UID transition' unless Process.uid.zero?
 
+        manifest['credhub']['authentication']['uaa'] = { 'enabled' => true, 'ca_certs' => [ca.to_pem] }
         initialize_key_stores
-        var_store = Shellwords.escape(File.join(@tmp, 'var-store'))
         private_key = Shellwords.escape(File.join(@config, 'priv.key'))
-        output = execute('bash', '-c', "set -euo pipefail; source #{var_store}; " \
-                                       "openssl pkey -in #{private_key} -pubout; printf '%s' \"$TRUST_STORE_PASSWORD\"", uid: runtime_uid)
-        expect(output).to eq(key.public_to_pem + passwords.fetch('TRUST_STORE_PASSWORD'))
+        trust_store = Shellwords.escape(File.join(@config, 'trust_store.jks'))
+        output = execute('bash', '-c', "set -euo pipefail; openssl pkey -in #{private_key} -pubout; " \
+                                       "head -c 1 #{trust_store} | wc -c", uid: runtime_uid)
+        expect(output).to eq("#{key.public_to_pem}1\n")
       end
     end
   end

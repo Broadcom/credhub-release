@@ -35,7 +35,6 @@
   if p('credhub.authentication.mutual_tls.trusted_cas').length > 0
     properties['server']['ssl']['client_auth'] = 'want'
     properties['server']['ssl']['trust_store'] = '/var/vcap/jobs/credhub/config/mtls_trust_store.jks'
-    properties['server']['ssl']['trust_store_password'] = '${MTLS_TRUST_STORE_PASSWORD}'
     properties['server']['ssl']['trust_store_type'] = 'JKS'
   end
 

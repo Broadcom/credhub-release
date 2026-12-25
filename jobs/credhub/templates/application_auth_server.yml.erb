@@ -5,7 +5,8 @@
     properties['auth-server'] = {
       'url' => p('credhub.authentication.uaa.url'),
       'trust_store' => '/var/vcap/jobs/credhub/config/trust_store.jks',
-      'trust_store_password' => '${TRUST_STORE_PASSWORD}',
+      # Required by CredHub, but the truststore has no password.
+      'trust_store_password' => '',
     }
 
     if_p('credhub.authentication.uaa.internal_url') do |internal_url|

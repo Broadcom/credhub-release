@@ -17,10 +17,19 @@ end if dbhost.empty?
 if dbhost.empty?
   raise "postgres.host not set and no 'postgres' link available"
 end
+
+require 'shellwords'
+pgpass_entry = '*:*:*:*:' + dbpassword.to_s.gsub(/[\\:]/) { |c| "\\#{c}" }
 %>
 
 export PGUTILS_DIR=/var/vcap/packages/database-backup-restorer-postgres-9.4
-export PGPASSWORD="<%= dbpassword %>"
+
+# /var/vcap/sys/run is the Agent's tmpfs on every BOSH VM, so the password stays off disk and out of env.
+umask 077
+pgpass_dir="$(mktemp -d /var/vcap/sys/run/credhub-pgpass.XXXXXX)" || exit 1
+trap 'rm -rf "${pgpass_dir}"' EXIT
+printf '%s\n' <%= Shellwords.escape(pgpass_entry) %> > "${pgpass_dir}/pgpass"
+export PGPASSFILE="${pgpass_dir}/pgpass"
 <% if_p('credhub.data_storage.require_tls') do |require_tls|
   if require_tls %>
         export PGSSLMODE="verify-full"
